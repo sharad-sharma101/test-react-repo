@@ -8,7 +8,7 @@ interface HeaderProps {
   edges: Edge<RFEdgeData>[];
   onReset: () => void;
   onLoadTemplate: (name: string) => void;
-  onUndo: () => void;
+  onUndo: () => void; 
   onRedo: () => void;
   canUndo: boolean;
   canRedo: boolean;
@@ -125,6 +125,8 @@ export const Header: React.FC<HeaderProps> = ({
     const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(
       JSON.stringify({ nodes, edges }, null, 2)
     );
+    console.log({dataStr});
+    
     const downloadAnchor = document.createElement('a');
     downloadAnchor.setAttribute("href", dataStr);
     downloadAnchor.setAttribute("download", "reactflow-workflow.json");
