@@ -1,106 +1,129 @@
 import React, { useState } from 'react';
 import type { Node, Edge } from 'reactflow';
-import { Undo, Redo, GitMerge, Download, Code, RotateCcw, Copy, Check } from 'lucide-react';
+import { Undo, Redo, GitMerge, Download, Code, RotateCcw, Copy, Check, Save, FolderOpen } from 'lucide-react';
+import { WorkflowStorageModal } from './WorkflowStorageModal';
 import type { RFNodeData, RFEdgeData } from '../types';
+import { getAgentById } from '../constants/agents';
+import { buildExportPayload } from '../utils/exportWorkflow';
 
 interface HeaderProps {
   nodes: Node<RFNodeData>[];
   edges: Edge<RFEdgeData>[];
   onReset: () => void;
   onLoadTemplate: (name: string) => void;
-  onUndo: () => void; 
+  onUndo: () => void;
   onRedo: () => void;
   canUndo: boolean;
   canRedo: boolean;
+  onLoadWorkflow: (nodes: Node<RFNodeData>[], edges: Edge<RFEdgeData>[]) => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({ 
-  nodes, 
-  edges, 
-  onReset, 
-  onLoadTemplate, 
-  onUndo, 
-  onRedo, 
-  canUndo, 
-  canRedo
+export const Header: React.FC<HeaderProps> = ({
+  nodes,
+  edges,
+  onReset,
+  onLoadTemplate,
+  onUndo,
+  onRedo,
+  canUndo,
+  canRedo,
+  onLoadWorkflow,
 }) => {
+  const [storageModal, setStorageModal] = useState<'save' | 'load' | null>(null);
   const [dslModalOpen, setDslModalOpen] = useState(false);
   const [generatedDsl, setGeneratedDsl] = useState('');
   const [copied, setCopied] = useState(false);
 
-  // Helper to generate Zigflow DSL in JS matching python serialisation
   const generateDslString = () => {
-    // Find entry points
-    const sourceIds = new Set(edges.map(e => e.target));
+    const sourceIds = new Set(edges.map((e) => e.target));
     const entryPoints = nodes
-      .filter(n => n.type === 'input' || !sourceIds.has(n.id))
-      .map(n => n.id);
+      .filter((n) => n.type === 'start' || n.type === 'input' || !sourceIds.has(n.id))
+      .map((n) => n.id);
 
     const lines: string[] = [
       `workflow: generated_workflow`,
       `version: 1.0.0`,
       `entry_points: [${entryPoints.join(', ')}]`,
       ``,
-      `steps:`
+      `steps:`,
     ];
 
-    // For simplicity, we order nodes starting with input, then other nodes
     const orderedNodes = [...nodes].sort((a, b) => {
+      if (a.type === 'start') return -1;
+      if (b.type === 'start') return 1;
       if (a.type === 'input') return -1;
       if (b.type === 'input') return 1;
       return a.position.y - b.position.y;
     });
 
-    orderedNodes.forEach(node => {
-      const outEdges = edges.filter(e => e.source === node.id);
-
+    orderedNodes.forEach((node) => {
+      const outEdges = edges.filter((e) => e.source === node.id);
       lines.push(`  - id: ${node.id}`);
-      
-      let kind = 'unknown';
-      if (node.type === 'input') kind = 'workflow_input';
-      else if (node.type === 'agent') kind = 'execute_agent';
-      else if (node.type === 'condition') kind = 'condition';
-      else if (node.type === 'tool') kind = 'execute_activity';
-      else if (node.type === 'output') kind = 'workflow_output';
 
-      lines.push(`    kind: ${kind}`);
+      const kindMap: Record<string, string> = {
+        start: 'workflow_start',
+        end: 'workflow_end',
+        input: 'workflow_input',
+        if: 'condition',
+        action: 'execute_action',
+        agent: 'execute_agent',
+        output: 'workflow_output',
+      };
+      lines.push(`    kind: ${kindMap[node.type || ''] || 'unknown'}`);
 
       if (node.type === 'input') {
-        lines.push(`    source_type: ${node.data.sourceType || 'manual'}`);
-        if (node.data.inputSchema) {
-          lines.push(`    input_schema: ${node.data.inputSchema}`);
+        const fields = node.data.inputFields ?? [];
+        if (fields.length) {
+          lines.push(`    inputs:`);
+          fields.forEach((f) => {
+            lines.push(`      - field: ${f.field}`);
+            lines.push(`        store_as: ${f.store_as}`);
+            lines.push(`        type: ${f.type}`);
+          });
+        }
+        appendTransitions(lines, outEdges);
+      } else if (node.type === 'if') {
+        const c = node.data.ifCondition;
+        lines.push(
+          `    condition: "${c?.left || ''} ${c?.operator || '=='} ${c?.right || ''}"`
+        );
+        const b1 = outEdges.find((e) => e.data?.branch === 'branch1');
+        const b2 = outEdges.find((e) => e.data?.branch === 'branch2');
+        lines.push(`    true_branch: ${b1 ? b1.target : 'null'}`);
+        lines.push(`    false_branch: ${b2 ? b2.target : 'null'}`);
+      } else if (node.type === 'action') {
+        if (node.data.actionOperation) {
+          lines.push(`    operation: ${node.data.actionOperation}`);
+        }
+        if (node.data.actionInputs) {
+          lines.push(`    inputs: ${node.data.actionInputs}`);
+        }
+        if (node.data.actionOutput) {
+          lines.push(`    output: ${node.data.actionOutput}`);
         }
         appendTransitions(lines, outEdges);
       } else if (node.type === 'agent') {
-        lines.push(`    agent_name: ${node.data.agentName || node.data.label || node.id}`);
-        if (node.data.agentId) {
-          lines.push(`    agent_id: ${node.data.agentId}`);
-        }
-        appendTransitions(lines, outEdges);
-      } else if (node.type === 'condition') {
-        lines.push(`    expression: "${node.data.conditionExpr || '/* TODO: set conditionExpr */'}"`);
-        
-        const b1 = outEdges.find(e => e.data?.branch === 'branch1');
-        const b2 = outEdges.find(e => e.data?.branch === 'branch2');
-        
-        lines.push(`    branch1: ${b1 ? b1.target : 'null'}`);
-        lines.push(`    branch2: ${b2 ? b2.target : 'null'}`);
-      } else if (node.type === 'tool') {
-        lines.push(`    tool_name: ${node.data.toolName || node.data.label || node.id}`);
-        if (node.data.apiEndpoint) {
-          lines.push(`    api_endpoint: ${node.data.apiEndpoint}`);
-        }
-        if (node.data.method) {
-          lines.push(`    method: ${node.data.method}`);
-        }
+        const agent = getAgentById(node.data.selectedAgentId);
+        lines.push(`    agent_id: ${node.data.selectedAgentId || 'null'}`);
+        lines.push(`    agent_name: ${agent?.name || node.data.label || node.id}`);
         appendTransitions(lines, outEdges);
       } else if (node.type === 'output') {
-        lines.push(`    sink_type: ${node.data.sinkType || 'default'}`);
-        if (node.data.outputSchema) {
-          lines.push(`    output_schema: ${node.data.outputSchema}`);
+        const fields = node.data.outputFields ?? [];
+        if (fields.length) {
+          lines.push(`    outputs:`);
+          fields.forEach((f) => {
+            lines.push(`      - field: ${f.field}`);
+            lines.push(`        type: ${f.type}`);
+          });
         }
+        appendTransitions(lines, outEdges);
+      } else if (node.type === 'start') {
+        appendTransitions(lines, outEdges);
+      } else if (node.type === 'end') {
+        /* terminal */
       }
-      lines.push(''); // Blank line
+
+      lines.push('');
     });
 
     return lines.join('\n');
@@ -113,7 +136,7 @@ export const Header: React.FC<HeaderProps> = ({
       return;
     }
     lines.push(`    next:`);
-    transitions.forEach(t => {
+    transitions.forEach((t) => {
       lines.push(`      - target: ${t.target}`);
       if (t.data?.condition) {
         lines.push(`        condition: "${t.data.condition}"`);
@@ -122,14 +145,13 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   const exportJson = () => {
-    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(
-      JSON.stringify({ nodes, edges }, null, 2)
-    );
-    console.log({dataStr});
-    
+    const payload = buildExportPayload(nodes, edges);
+    const dataStr =
+      'data:text/json;charset=utf-8,' +
+      encodeURIComponent(JSON.stringify(payload, null, 2));
     const downloadAnchor = document.createElement('a');
-    downloadAnchor.setAttribute("href", dataStr);
-    downloadAnchor.setAttribute("download", "reactflow-workflow.json");
+    downloadAnchor.setAttribute('href', dataStr);
+    downloadAnchor.setAttribute('download', 'workflow.json');
     document.body.appendChild(downloadAnchor);
     downloadAnchor.click();
     downloadAnchor.remove();
@@ -155,18 +177,30 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
 
         <div className="header-actions">
-            <button className="btn btn-outline" onClick={onUndo} disabled={!canUndo}>
-              <Undo size={14} style={{ opacity: canUndo ? 1 : 0.5 }} /> Undo
-            </button>
-            <button className="btn btn-outline" onClick={onRedo} disabled={!canRedo} style={{ marginLeft: '6px' }}>
-              <Redo size={14} style={{ opacity: canRedo ? 1 : 0.5 }} /> Redo
-            </button>
-            <button className="btn" onClick={() => onLoadTemplate('customer_support')}>
+          <button className="btn btn-outline" onClick={onUndo} disabled={!canUndo}>
+            <Undo size={14} style={{ opacity: canUndo ? 1 : 0.5 }} /> Undo
+          </button>
+          <button
+            className="btn btn-outline"
+            onClick={onRedo}
+            disabled={!canRedo}
+            style={{ marginLeft: '6px' }}
+          >
+            <Redo size={14} style={{ opacity: canRedo ? 1 : 0.5 }} /> Redo
+          </button>
+          <button className="btn" onClick={() => onLoadTemplate('customer_support')}>
             Load Demo
           </button>
-          
+
           <button className="btn" onClick={onReset}>
             <RotateCcw size={14} /> Reset
+          </button>
+
+          <button className="btn btn-outline" onClick={() => setStorageModal('save')}>
+            <Save size={14} /> Save
+          </button>
+          <button className="btn btn-outline" onClick={() => setStorageModal('load')}>
+            <FolderOpen size={14} /> Open
           </button>
 
           <button className="btn btn-outline" onClick={openDslModal}>
@@ -179,24 +213,44 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       </header>
 
+      {storageModal && (
+        <WorkflowStorageModal
+          mode={storageModal}
+          nodes={nodes}
+          edges={edges}
+          onClose={() => setStorageModal(null)}
+          onLoad={onLoadWorkflow}
+        />
+      )}
+
       {dslModalOpen && (
         <div className="modal-overlay" onClick={() => setDslModalOpen(false)}>
           <div className="modal-content" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
-              <h3 style={{ margin: 0, fontSize: '1.1rem' }}>Generated Zigflow DSL</h3>
+              <h3 style={{ margin: 0, fontSize: '1.1rem' }}>Generated Workflow DSL</h3>
               <button className="close-btn" onClick={() => setDslModalOpen(false)}>
                 &times;
               </button>
             </div>
             <div className="modal-body">
-              <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '12px' }}>
-                This matches the format parsed by <code>reactflow_to_zigflow.py</code> to compile into a Temporal workflow.
+              <p
+                style={{
+                  fontSize: '0.75rem',
+                  color: 'var(--text-secondary)',
+                  marginBottom: '12px',
+                }}
+              >
+                Serialized view of your graph (START, INPUT, IF, ACTION, AGENT, OUTPUT, END).
               </p>
               <pre className="dsl-pre">{generatedDsl}</pre>
             </div>
             <div className="modal-footer">
               <button className="btn btn-outline" onClick={copyToClipboard}>
-                {copied ? <Check size={14} style={{ color: '#10b981' }} /> : <Copy size={14} />}
+                {copied ? (
+                  <Check size={14} style={{ color: '#10b981' }} />
+                ) : (
+                  <Copy size={14} />
+                )}
                 {copied ? 'Copied!' : 'Copy to Clipboard'}
               </button>
               <button className="btn btn-primary" onClick={() => setDslModalOpen(false)}>

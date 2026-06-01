@@ -18,6 +18,8 @@ import { Simulator } from './components/Simulator';
 import type { LogEntry } from './components/Simulator';
 import { nodeTypes } from './components/CustomNodes';
 import type { NodeType, RFNodeData, RFEdgeData } from './types';
+import { getDefaultNodeData } from './utils/nodeDefaults';
+import { getAgentById } from './constants/agents';
 
 const FlowBuilder: React.FC = () => {
   const reactFlowWrapper = useRef<HTMLDivElement>(null);
@@ -43,145 +45,160 @@ const FlowBuilder: React.FC = () => {
     customer_support: {
       nodes: [
         {
+          id: 'n-start',
+          type: 'start',
+          position: { x: 120, y: 0 },
+          data: { label: 'START' },
+        },
+        {
           id: 'n-input',
           type: 'input',
-          position: { x: 100, y: 50 },
+          position: { x: 120, y: 100 },
           data: {
-            sourceType: 'http',
-            inputSchema: 'UserRequestSchema',
             label: 'User Request',
+            inputFields: [
+              { id: 'f1', field: 'message', store_as: 'ctx.message', type: 'string' },
+              { id: 'f2', field: 'user_id', store_as: 'ctx.user_id', type: 'string' },
+            ],
           },
         },
         {
           id: 'n-triage',
           type: 'agent',
-          position: { x: 100, y: 180 },
-          data: {
-            agentName: 'TriageAgent',
-            agentId: 'agent-001',
-            label: 'Triage',
-          },
+          position: { x: 120, y: 230 },
+          data: { label: 'Triage Agent', selectedAgentId: 'agent-001' },
         },
         {
-          id: 'n-cond',
-          type: 'condition',
-          position: { x: 100, y: 310 },
+          id: 'n-if',
+          type: 'if',
+          position: { x: 120, y: 360 },
           data: {
-            conditionExpr: "result.intent === 'billing'",
             label: 'Billing?',
+            ifCondition: { left: 'ctx.intent', operator: '==', right: 'billing' },
           },
         },
         {
           id: 'n-billing',
           type: 'agent',
-          position: { x: -80, y: 440 },
-          data: {
-            agentName: 'BillingAgent',
-            agentId: 'agent-002',
-            label: 'Billing Agent',
-          },
+          position: { x: -60, y: 490 },
+          data: { label: 'Billing Agent', selectedAgentId: 'agent-002' },
         },
         {
           id: 'n-support',
           type: 'agent',
-          position: { x: 280, y: 440 },
-          data: {
-            agentName: 'SupportAgent',
-            agentId: 'agent-003',
-            label: 'Support Agent',
-          },
+          position: { x: 300, y: 490 },
+          data: { label: 'Support Agent', selectedAgentId: 'agent-003' },
         },
         {
-          id: 'n-lookup',
-          type: 'tool',
-          position: { x: -80, y: 570 },
+          id: 'n-action',
+          type: 'action',
+          position: { x: -60, y: 620 },
           data: {
-            toolName: 'AccountLookup',
-            apiEndpoint: '/api/accounts/{id}',
-            method: 'GET',
             label: 'Account Lookup',
+            actionOperation: 'http_get',
+            actionInputs: '{"path": "/api/accounts/{id}"}',
+            actionOutput: 'ctx.account',
           },
         },
         {
           id: 'n-output',
           type: 'output',
-          position: { x: 100, y: 700 },
+          position: { x: 120, y: 750 },
           data: {
-            sinkType: 'webhook',
-            outputSchema: 'ResponseSchema',
-            label: 'Send Response',
+            label: 'Response',
+            outputFields: [
+              { id: 'o1', field: 'reply', type: 'string' },
+              { id: 'o2', field: 'status', type: 'string' },
+            ],
           },
+        },
+        {
+          id: 'n-end',
+          type: 'end',
+          position: { x: 120, y: 880 },
+          data: { label: 'END' },
         },
       ],
       edges: [
+        { id: 'e0', source: 'n-start', target: 'n-input', animated: true },
         { id: 'e1', source: 'n-input', target: 'n-triage', animated: true },
-        { id: 'e2', source: 'n-triage', target: 'n-cond', animated: true },
-        { id: 'e3', source: 'n-cond', target: 'n-billing', label: 'branch1', data: { branch: 'branch1', label: 'branch1' }, animated: true },
-        { id: 'e4', source: 'n-cond', target: 'n-support', label: 'branch2', data: { branch: 'branch2', label: 'branch2' }, animated: true },
-        { id: 'e5', source: 'n-billing', target: 'n-lookup', animated: true },
-        { id: 'e6', source: 'n-support', target: 'n-output', animated: true },
-        { id: 'e7', source: 'n-lookup', target: 'n-output', animated: true },
+        { id: 'e2', source: 'n-triage', target: 'n-if', animated: true },
+        { id: 'e3', source: 'n-if', target: 'n-billing', sourceHandle: 'branch1', label: 'true', data: { branch: 'branch1', label: 'true' }, animated: true },
+        { id: 'e4', source: 'n-if', target: 'n-support', sourceHandle: 'branch2', label: 'false', data: { branch: 'branch2', label: 'false' }, animated: true },
+        { id: 'e5', source: 'n-billing', target: 'n-action', animated: true },
+        { id: 'e6', source: 'n-action', target: 'n-output', animated: true },
+        { id: 'e7', source: 'n-support', target: 'n-output', animated: true },
+        { id: 'e8', source: 'n-output', target: 'n-end', animated: true },
       ],
     },
     content_generation: {
       nodes: [
         {
+          id: 'n-start',
+          type: 'start',
+          position: { x: 120, y: 0 },
+          data: { label: 'START' },
+        },
+        {
           id: 'n-input',
           type: 'input',
-          position: { x: 100, y: 50 },
+          position: { x: 120, y: 100 },
           data: {
-            sourceType: 'manual',
-            inputSchema: 'TopicSchema',
             label: 'Article Topic',
+            inputFields: [
+              { id: 'f1', field: 'topic', store_as: 'ctx.topic', type: 'string' },
+            ],
           },
         },
         {
           id: 'n-researcher',
           type: 'agent',
-          position: { x: 100, y: 180 },
-          data: {
-            agentName: 'ResearcherAgent',
-            agentId: 'agent-004',
-            label: 'Researcher Agent',
-          },
+          position: { x: 120, y: 230 },
+          data: { label: 'Researcher', selectedAgentId: 'agent-004' },
         },
         {
-          id: 'n-websearch',
-          type: 'tool',
-          position: { x: 100, y: 310 },
+          id: 'n-search',
+          type: 'action',
+          position: { x: 120, y: 360 },
           data: {
-            toolName: 'WebSearchAPI',
-            apiEndpoint: 'https://api.search.com/v1',
-            method: 'POST',
-            label: 'Web Search API',
+            label: 'Web Search',
+            actionOperation: 'http_post',
+            actionInputs: '{"url": "https://api.search.com/v1", "query": "{{ctx.topic}}"}',
+            actionOutput: 'ctx.search_results',
           },
         },
         {
           id: 'n-writer',
           type: 'agent',
-          position: { x: 100, y: 440 },
-          data: {
-            agentName: 'WriterAgent',
-            agentId: 'agent-005',
-            label: 'Writer Agent',
-          },
+          position: { x: 120, y: 490 },
+          data: { label: 'Writer', selectedAgentId: 'agent-005' },
         },
         {
           id: 'n-output',
           type: 'output',
-          position: { x: 100, y: 570 },
+          position: { x: 120, y: 620 },
           data: {
-            sinkType: 'database',
-            outputSchema: 'ArticleSchema',
             label: 'Save Draft',
+            outputFields: [
+              { id: 'o1', field: 'article_body', type: 'string' },
+              { id: 'o2', field: 'title', type: 'string' },
+            ],
           },
+        },
+        {
+          id: 'n-end',
+          type: 'end',
+          position: { x: 120, y: 750 },
+          data: { label: 'END' },
         },
       ],
       edges: [
+        { id: 'e0', source: 'n-start', target: 'n-input', animated: true },
         { id: 'e1', source: 'n-input', target: 'n-researcher', animated: true },
-        { id: 'e2', source: 'n-researcher', target: 'n-websearch', animated: true },
-        { id: 'e3', source: 'n-websearch', target: 'n-writer', animated: true },
+        { id: 'e2', source: 'n-researcher', target: 'n-search', animated: true },
+        { id: 'e3', source: 'n-search', target: 'n-writer', animated: true },
         { id: 'e4', source: 'n-writer', target: 'n-output', animated: true },
+        { id: 'e5', source: 'n-output', target: 'n-end', animated: true },
       ],
     },
   };
@@ -271,8 +288,7 @@ const FlowBuilder: React.FC = () => {
     let edgeData: RFEdgeData = {};
     let label = '';
 
-    // Smart logic for condition nodes
-    if (sourceNode?.type === 'condition') {
+    if (sourceNode?.type === 'if') {
       if (connection.sourceHandle === 'branch1') {
         edgeData = { branch: 'branch1', label: 'branch1' };
         label = 'branch1';
@@ -322,7 +338,7 @@ const FlowBuilder: React.FC = () => {
         id: getId(type),
         type,
         position,
-        data: { label: `${type.toUpperCase()} Node` },
+        data: getDefaultNodeData(type),
       };
 
       setNodes((nds) => nds.concat(newNode));
@@ -345,7 +361,7 @@ const FlowBuilder: React.FC = () => {
       id: getId(type),
       type,
       position,
-      data: { label: `${type.toUpperCase()} Node` },
+      data: getDefaultNodeData(type),
     };
 
     setNodes((nds) => nds.concat(newNode));
@@ -366,6 +382,25 @@ const FlowBuilder: React.FC = () => {
       clearTimeout(simulationTimeoutRef.current);
     }
   }, [setNodes, setEdges]);
+
+  // Load workflow from browser local storage
+  const handleLoadWorkflow = useCallback(
+    (loadedNodes: Node<RFNodeData>[], loadedEdges: Edge<RFEdgeData>[]) => {
+      pushToUndo();
+      setNodes(JSON.parse(JSON.stringify(loadedNodes)));
+      setEdges(JSON.parse(JSON.stringify(loadedEdges)));
+      setSelectedNodeId(null);
+      setSelectedEdgeId(null);
+      setSimStatus('idle');
+      setLogs([]);
+      setSimulatingNodeId(null);
+      setCompletedNodeIds([]);
+      if (simulationTimeoutRef.current) {
+        clearTimeout(simulationTimeoutRef.current);
+      }
+    },
+    [setNodes, setEdges]
+  );
 
   // Load a preset template
   const handleLoadTemplate = useCallback((templateName: string) => {
@@ -422,7 +457,9 @@ const FlowBuilder: React.FC = () => {
 
     // Find entry points
     const sourceIds = new Set(edges.map((e) => e.target));
-    const entryNodes = nodes.filter((n) => n.type === 'input' || !sourceIds.has(n.id));
+    const entryNodes = nodes.filter(
+      (n) => n.type === 'start' || n.type === 'input' || !sourceIds.has(n.id)
+    );
 
     if (entryNodes.length === 0) {
       addLog("Error: Could not find any entry points. Connect nodes and try again.", 'error');
@@ -458,33 +495,57 @@ const FlowBuilder: React.FC = () => {
     setSimulatingNodeId(currentNodeId);
 
     // Print step initiation logs
-    const label = node.data.label || node.data.agentName || node.data.toolName || node.id;
+    const agent = getAgentById(node.data.selectedAgentId);
+    const label = node.data.label || agent?.name || node.id;
+    const cond = node.data.ifCondition;
 
-    if (node.type === 'input') {
-      addLog(`[Input: ${label}] Reading initial parameters (sourceType="${node.data.sourceType || 'manual'}")...`, 'info');
+    if (node.type === 'start') {
+      addLog(`[START: ${label}] Workflow execution started.`, 'info');
+    } else if (node.type === 'input') {
+      const count = node.data.inputFields?.length ?? 0;
+      addLog(`[INPUT: ${label}] Mapping ${count} input field(s)...`, 'info');
+    } else if (node.type === 'if') {
+      addLog(
+        `[IF: ${label}] Evaluating: ${cond?.left || '?'} ${cond?.operator || '=='} ${cond?.right || '?'}`,
+        'info'
+      );
+    } else if (node.type === 'action') {
+      addLog(
+        `[ACTION: ${label}] Running operation "${node.data.actionOperation || 'unknown'}"...`,
+        'info'
+      );
     } else if (node.type === 'agent') {
-      addLog(`[Agent: ${label}] Triggering LLM task execution (Agent ID: ${node.data.agentId || 'default'})...`, 'info');
-    } else if (node.type === 'condition') {
-      addLog(`[Condition: ${label}] Evaluating routing conditional branch...`, 'info');
-    } else if (node.type === 'tool') {
-      addLog(`[Tool Activity: ${label}] Executing HTTP ${node.data.method || 'GET'} endpoint: "${node.data.apiEndpoint || '/api'}"...`, 'info');
+      addLog(
+        `[AGENT: ${label}] Invoking agent (${node.data.selectedAgentId || 'not set'})...`,
+        'info'
+      );
     } else if (node.type === 'output') {
-      addLog(`[Output: ${label}] Flushing payload parameters to sinkType="${node.data.sinkType || 'default'}"...`, 'info');
+      const count = node.data.outputFields?.length ?? 0;
+      addLog(`[OUTPUT: ${label}] Emitting ${count} output field(s)...`, 'info');
+    } else if (node.type === 'end') {
+      addLog(`[END: ${label}] Reached workflow terminal.`, 'info');
     }
 
     // Set timeout to mock asynchronous execution delay
     simulationTimeoutRef.current = window.setTimeout(() => {
       // Print execution completion logs
-      if (node.type === 'input') {
-        addLog(`[Input: ${label}] Payload captured successfully. Schema: "${node.data.inputSchema || 'None'}"`, 'success');
+      if (node.type === 'start') {
+        addLog(`[START: ${label}] Entry point ready.`, 'success');
+      } else if (node.type === 'input') {
+        addLog(`[INPUT: ${label}] Fields mapped into context.`, 'success');
+      } else if (node.type === 'if') {
+        addLog(
+          `[IF: ${label}] Condition result: ${cond?.left} ${cond?.operator} ${cond?.right}`,
+          'success'
+        );
+      } else if (node.type === 'action') {
+        addLog(`[ACTION: ${label}] Operation completed → ${node.data.actionOutput || 'ctx'}`, 'success');
       } else if (node.type === 'agent') {
-        addLog(`[Agent: ${label}] Agent thinking done. Text completion success.`, 'success');
-      } else if (node.type === 'condition') {
-        addLog(`[Condition: ${label}] Expression evaluated: "${node.data.conditionExpr || 'true'}"`, 'success');
-      } else if (node.type === 'tool') {
-        addLog(`[Tool Activity: ${label}] Service responded with HTTP 200 OK.`, 'success');
+        addLog(`[AGENT: ${label}] Agent run finished.`, 'success');
       } else if (node.type === 'output') {
-        addLog(`[Output: ${label}] Document stored. Response flushed: "${node.data.outputSchema || 'DefaultSchema'}"`, 'success');
+        addLog(`[OUTPUT: ${label}] Output payload ready.`, 'success');
+      } else if (node.type === 'end') {
+        addLog(`[END: ${label}] Workflow complete.`, 'success');
       }
 
       const nextCompleted = [...completed, currentNodeId];
@@ -494,35 +555,34 @@ const FlowBuilder: React.FC = () => {
       const nextQueue = [...remainingQueue];
       const outgoingEdges = edges.filter((e) => e.source === currentNodeId);
 
-      if (node.type === 'condition') {
-        // Evaluate condition node branches
+      if (node.type === 'if') {
         const b1 = outgoingEdges.find((e) => e.data?.branch === 'branch1');
         const b2 = outgoingEdges.find((e) => e.data?.branch === 'branch2');
-
-        // Mock evaluation choice
         const decision = Math.random() > 0.4 ? 'branch1' : 'branch2';
         const chosenEdge = decision === 'branch1' ? b1 : b2;
 
         if (chosenEdge) {
-          addLog(`[Condition: ${label}] Directed execution path via branch: ${decision} (Target ID: ${chosenEdge.target})`, 'info');
+          addLog(
+            `[IF: ${label}] Taking ${decision === 'branch1' ? 'true' : 'false'} branch → ${chosenEdge.target}`,
+            'info'
+          );
           if (!nextQueue.includes(chosenEdge.target) && !nextCompleted.includes(chosenEdge.target)) {
             nextQueue.push(chosenEdge.target);
           }
         } else {
-          // Fallback to any branch if preferred is missing
           const fallback = b1 || b2;
           if (fallback) {
-            addLog(`[Condition: ${label}] Chosen branch was empty. Routing via fallback edge.`, 'warning');
+            addLog(`[IF: ${label}] Missing branch; using fallback edge.`, 'warning');
             if (!nextQueue.includes(fallback.target) && !nextCompleted.includes(fallback.target)) {
               nextQueue.push(fallback.target);
             }
           } else {
-            addLog(`[Condition: ${label}] Failed to find valid branch targets. Execution stopped.`, 'error');
+            addLog(`[IF: ${label}] No branch targets connected.`, 'error');
             setSimStatus('failed');
             return;
           }
         }
-      } else {
+      } else if (node.type !== 'end') {
         // Plain connections
         outgoingEdges.forEach((edge) => {
           if (edge.data?.condition) {
@@ -580,6 +640,7 @@ const FlowBuilder: React.FC = () => {
         onRedo={redo}
         canUndo={undoStack.length > 0}
         canRedo={redoStack.length > 0}
+        onLoadWorkflow={handleLoadWorkflow}
       />
       <div className="main-content">
         <Sidebar
@@ -606,10 +667,12 @@ const FlowBuilder: React.FC = () => {
             <MiniMap
               nodeColor={(node) => {
                 switch (node.type) {
+                  case 'start': return 'var(--color-start)';
+                  case 'end': return 'var(--color-end)';
                   case 'input': return 'var(--color-input)';
+                  case 'if': return 'var(--color-if)';
+                  case 'action': return 'var(--color-action)';
                   case 'agent': return 'var(--color-agent)';
-                  case 'condition': return 'var(--color-condition)';
-                  case 'tool': return 'var(--color-tool)';
                   case 'output': return 'var(--color-output)';
                   default: return '#64748b';
                 }

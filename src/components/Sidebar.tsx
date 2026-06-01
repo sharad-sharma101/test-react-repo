@@ -1,11 +1,13 @@
 import React from 'react';
 import {
+  CirclePlay,
+  CircleStop,
   Play,
-  Bot,
   GitFork,
-  Wrench,
+  Zap,
   LogOut,
-  Sparkles
+  Bot,
+  Sparkles,
 } from 'lucide-react';
 import type { NodeType } from '../types';
 
@@ -13,6 +15,22 @@ interface SidebarProps {
   onLoadTemplate: (templateName: string) => void;
   onAddNode: (type: NodeType) => void;
 }
+
+const PALETTE: {
+  type: NodeType;
+  title: string;
+  desc: string;
+  icon: React.ReactNode;
+  className: string;
+}[] = [
+  { type: 'start', title: 'START', desc: 'Workflow entry', icon: <CirclePlay size={20} />, className: 'palette-node-start' },
+  { type: 'input', title: 'INPUT', desc: 'Map incoming fields', icon: <Play size={20} />, className: 'palette-node-input' },
+  { type: 'if', title: 'IF', desc: 'Conditional branch', icon: <GitFork size={20} />, className: 'palette-node-if' },
+  { type: 'action', title: 'ACTION', desc: 'Run an operation', icon: <Zap size={20} />, className: 'palette-node-action' },
+  { type: 'agent', title: 'AGENT', desc: 'Select an LLM agent', icon: <Bot size={20} />, className: 'palette-node-agent' },
+  { type: 'output', title: 'OUTPUT', desc: 'Define output fields', icon: <LogOut size={20} />, className: 'palette-node-output' },
+  { type: 'end', title: 'END', desc: 'Workflow exit', icon: <CircleStop size={20} />, className: 'palette-node-end' },
+];
 
 export const Sidebar: React.FC<SidebarProps> = ({ onLoadTemplate, onAddNode }) => {
   const onDragStart = (event: React.DragEvent, nodeType: NodeType) => {
@@ -25,80 +43,30 @@ export const Sidebar: React.FC<SidebarProps> = ({ onLoadTemplate, onAddNode }) =
       <div>
         <h3 className="sidebar-section-title">Drag Node to Canvas</h3>
         <div className="node-palette">
-          <div
-            className="palette-node palette-node-input"
-            draggable
-            onDragStart={(e) => onDragStart(e, 'input')}
-            onClick={() => onAddNode('input')}
-            title="Click or drag to add"
-          >
-            <Play size={20} />
-            <div className="palette-node-info">
-              <span className="palette-node-title">Input</span>
-              <span className="palette-node-desc">Workflow entry point</span>
+          {PALETTE.map((item) => (
+            <div
+              key={item.type}
+              className={`palette-node ${item.className}`}
+              draggable
+              onDragStart={(e) => onDragStart(e, item.type)}
+              onClick={() => onAddNode(item.type)}
+              title="Click or drag to add"
+            >
+              {item.icon}
+              <div className="palette-node-info">
+                <span className="palette-node-title">{item.title}</span>
+                <span className="palette-node-desc">{item.desc}</span>
+              </div>
             </div>
-          </div>
-
-          <div
-            className="palette-node palette-node-agent"
-            draggable
-            onDragStart={(e) => onDragStart(e, 'agent')}
-            onClick={() => onAddNode('agent')}
-            title="Click or drag to add"
-          >
-            <Bot size={20} />
-            <div className="palette-node-info">
-              <span className="palette-node-title">Agent Step</span>
-              <span className="palette-node-desc">LLM execution task</span>
-            </div>
-          </div>
-
-          <div
-            className="palette-node palette-node-condition"
-            draggable
-            onDragStart={(e) => onDragStart(e, 'condition')}
-            onClick={() => onAddNode('condition')}
-            title="Click or drag to add"
-          >
-            <GitFork size={20} />
-            <div className="palette-node-info">
-              <span className="palette-node-title">Condition</span>
-              <span className="palette-node-desc">If/Else branching logic</span>
-            </div>
-          </div>
-
-          <div
-            className="palette-node palette-node-tool"
-            draggable
-            onDragStart={(e) => onDragStart(e, 'tool')}
-            onClick={() => onAddNode('tool')}
-            title="Click or drag to add"
-          >
-            <Wrench size={20} />
-            <div className="palette-node-info">
-              <span className="palette-node-title">Tool Activity</span>
-              <span className="palette-node-desc">External API or script</span>
-            </div>
-          </div>
-
-          <div
-            className="palette-node palette-node-output"
-            draggable
-            onDragStart={(e) => onDragStart(e, 'output')}
-            onClick={() => onAddNode('output')}
-            title="Click or drag to add"
-          >
-            <LogOut size={20} />
-            <div className="palette-node-info">
-              <span className="palette-node-title">Output</span>
-              <span className="palette-node-desc">Workflow terminal point</span>
-            </div>
-          </div>
+          ))}
         </div>
       </div>
 
       <div style={{ marginTop: 'auto' }}>
-        <h3 className="sidebar-section-title" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+        <h3
+          className="sidebar-section-title"
+          style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
+        >
           <Sparkles size={14} style={{ color: 'var(--accent)' }} /> Pre-built Templates
         </h3>
         <div className="template-list">
@@ -107,7 +75,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ onLoadTemplate, onAddNode }) =
             onClick={() => onLoadTemplate('customer_support')}
           >
             <div className="template-card-title">Customer Support Triage</div>
-            <div className="template-card-desc">Triage agent, conditional branching, agent lookup, output</div>
+            <div className="template-card-desc">
+              START → INPUT → AGENT → IF → branches → OUTPUT → END
+            </div>
           </button>
 
           <button
@@ -115,7 +85,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ onLoadTemplate, onAddNode }) =
             onClick={() => onLoadTemplate('content_generation')}
           >
             <div className="template-card-title">Topic Researcher & Writer</div>
-            <div className="template-card-desc">Topic input, researcher tool, agent writer, output sink</div>
+            <div className="template-card-desc">
+              START → INPUT → AGENT → ACTION → OUTPUT → END
+            </div>
           </button>
         </div>
       </div>
