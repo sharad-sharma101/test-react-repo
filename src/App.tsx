@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useRef } from 'react';
+import React, { useState, useCallback, useRef, useEffect } from 'react';
 import ReactFlow, {
   ReactFlowProvider,
   MiniMap,
@@ -18,6 +18,9 @@ import { Simulator } from './components/Simulator';
 import type { LogEntry } from './components/Simulator';
 import { nodeTypes } from './components/CustomNodes';
 import type { NodeType, RFNodeData, RFEdgeData } from './types';
+import { saveWorkflow, loadWorkflow, clearWorkflow } from './utils/workflowStorage';
+import { applyEdgeStyle } from './utils/edgeStyle';
+import { mergeEdgeDefaults, mergeNodeDefaults } from './utils/defaults';
 
 const FlowBuilder: React.FC = () => {
   const reactFlowWrapper = useRef<HTMLDivElement>(null);
@@ -28,6 +31,16 @@ const FlowBuilder: React.FC = () => {
   // Undo/Redo history stacks
   const [undoStack, setUndoStack] = useState<Array<{ nodes: Node<RFNodeData>[]; edges: Edge<RFEdgeData>[] }>>([]);
   const [redoStack, setRedoStack] = useState<Array<{ nodes: Node<RFNodeData>[]; edges: Edge<RFEdgeData>[] }>>([]);
+  const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
+
+  useEffect(() => {
+    const draft = loadWorkflow();
+    if (draft) {
+      setNodes(draft.nodes);
+      setEdges(draft.edges);
+      setLastSavedAt(draft.savedAt);
+    }
+  }, [setNodes, setEdges]);
 
   // Helper to push current state onto undo stack and clear redo
   const pushToUndo = () => {
@@ -282,13 +295,15 @@ const FlowBuilder: React.FC = () => {
       }
     }
 
+    const fullEdgeData = mergeEdgeDefaults({ ...edgeData, label: edgeData.label || label });
+
     setEdges((eds) =>
       addEdge(
         {
           ...connection,
-          label,
-          data: edgeData,
-          animated: true,
+          label: fullEdgeData.label || label,
+          data: fullEdgeData,
+          animated: fullEdgeData.animated,
         },
         eds
       )
@@ -322,7 +337,7 @@ const FlowBuilder: React.FC = () => {
         id: getId(type),
         type,
         position,
-        data: { label: `${type.toUpperCase()} Node` },
+        data: mergeNodeDefaults({ label: `${type.toUpperCase()} Node` }),
       };
 
       setNodes((nds) => nds.concat(newNode));
@@ -345,7 +360,7 @@ const FlowBuilder: React.FC = () => {
       id: getId(type),
       type,
       position,
-      data: { label: `${type.toUpperCase()} Node` },
+      data: mergeNodeDefaults({ label: `${type.toUpperCase()} Node` }),
     };
 
     setNodes((nds) => nds.concat(newNode));
@@ -354,6 +369,8 @@ const FlowBuilder: React.FC = () => {
   // Reset flow builder
   const handleReset = useCallback(() => {
     pushToUndo();
+    clearWorkflow();
+    setLastSavedAt(null);
     setNodes([]);
     setEdges([]);
     setSelectedNodeId(null);
@@ -366,6 +383,19 @@ const FlowBuilder: React.FC = () => {
       clearTimeout(simulationTimeoutRef.current);
     }
   }, [setNodes, setEdges]);
+
+  const handleSave = useCallback(() => {
+    if (nodes.length === 0) {
+      alert('Canvas is empty! Add nodes before saving.');
+      return;
+    }
+    try {
+      const savedAt = saveWorkflow(nodes, edges);
+      setLastSavedAt(savedAt);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Could not save workflow.');
+    }
+  }, [nodes, edges]);
 
   // Load a preset template
   const handleLoadTemplate = useCallback((templateName: string) => {
@@ -535,7 +565,7 @@ const FlowBuilder: React.FC = () => {
       }
 
       runNextSimulationStep(nextQueue, nextCompleted);
-    }, 1500);
+    }, node.data.timeoutMs && node.data.timeoutMs > 0 ? node.data.timeoutMs : 1500);
   };
 
   const stopSimulation = () => {
@@ -554,6 +584,8 @@ const FlowBuilder: React.FC = () => {
   // Find selected elements
   const selectedNode = nodes.find((n) => n.id === selectedNodeId) || null;
   const selectedEdge = edges.find((e) => e.id === selectedEdgeId) || null;
+
+  const styledEdges = edges.map((edge) => applyEdgeStyle(edge));
 
   // Add styles for simulating states inside the nodes list dynamically
   const styledNodes = nodes.map((node) => {
@@ -576,6 +608,8 @@ const FlowBuilder: React.FC = () => {
         edges={edges}
         onReset={handleReset}
         onLoadTemplate={handleLoadTemplate}
+        onSave={handleSave}
+        lastSavedAt={lastSavedAt}
         onUndo={undo}
         onRedo={redo}
         canUndo={undoStack.length > 0}
@@ -590,7 +624,7 @@ const FlowBuilder: React.FC = () => {
         <div className="canvas-container" ref={reactFlowWrapper}>
           <ReactFlow
             nodes={styledNodes}
-            edges={edges}
+            edges={styledEdges}
             onNodesChange={onNodesChange}
             onEdgesChange={onEdgesChange}
             onConnect={onConnect}

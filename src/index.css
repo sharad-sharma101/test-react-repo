@@ -508,6 +508,77 @@ body, html, #root {
   font-family: monospace;
 }
 
+.handle-label-top {
+  position: absolute;
+  top: -14px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.handle-label-bottom {
+  display: block;
+  text-align: center;
+  margin-top: 4px;
+}
+
+.handle-branch-wrap {
+  position: relative;
+  flex: 1;
+  text-align: center;
+}
+
+.handle-branch-left,
+.handle-branch-right {
+  padding-top: 4px;
+}
+
+.custom-node-description {
+  font-size: 0.6875rem;
+  color: var(--text-secondary);
+  margin: -4px 0 10px;
+  line-height: 1.4;
+}
+
+.custom-node-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.node-meta-badge {
+  font-size: 0.625rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-muted);
+  font-family: monospace;
+}
+
+/* Node shapes */
+.node-shape-rectangle {
+  border-radius: 4px;
+}
+
+.node-shape-pill {
+  border-radius: 999px;
+}
+
+.node-shape-diamond {
+  border-radius: 8px;
+  transform: rotate(0deg);
+  clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
+  padding: 20px 16px;
+}
+
+.node-shape-diamond .custom-node-header,
+.node-shape-diamond .custom-node-body {
+  transform: none;
+}
+
 /* Specific Node Accent Styles */
 .custom-node.input-node     { --node-accent: var(--color-input);     --node-accent-bg: rgba(16, 185, 129, 0.15); --node-accent-glow: rgba(16, 185, 129, 0.25); }
 .custom-node.agent-node     { --node-accent: var(--color-agent);     --node-accent-bg: rgba(139, 92, 246, 0.15); --node-accent-glow: rgba(139, 92, 246, 0.25); }
@@ -647,6 +718,47 @@ body, html, #root {
 .form-textarea:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.2);
+}
+
+.inspector-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.inspector-section:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.inspector-section-title {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+  margin: 0;
+}
+
+.form-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.form-checkbox input {
+  accent-color: var(--accent);
+}
+
+.edge-color-preview {
+  height: 6px;
+  border-radius: 3px;
+  margin-top: 4px;
 }
 
 .inspector-placeholder {

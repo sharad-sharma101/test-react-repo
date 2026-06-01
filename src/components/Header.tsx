@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import type { Node, Edge } from 'reactflow';
-import { Undo, Redo, GitMerge, Download, Code, RotateCcw, Copy, Check } from 'lucide-react';
+import { Undo, Redo, GitMerge, Download, Code, RotateCcw, Copy, Check, Save } from 'lucide-react';
 import type { RFNodeData, RFEdgeData } from '../types';
 
 interface HeaderProps {
@@ -8,6 +8,8 @@ interface HeaderProps {
   edges: Edge<RFEdgeData>[];
   onReset: () => void;
   onLoadTemplate: (name: string) => void;
+  onSave: () => void;
+  lastSavedAt?: string | null;
   onUndo: () => void; 
   onRedo: () => void;
   canUndo: boolean;
@@ -18,7 +20,9 @@ export const Header: React.FC<HeaderProps> = ({
   nodes, 
   edges, 
   onReset, 
-  onLoadTemplate, 
+  onLoadTemplate,
+  onSave,
+  lastSavedAt,
   onUndo, 
   onRedo, 
   canUndo, 
@@ -27,6 +31,17 @@ export const Header: React.FC<HeaderProps> = ({
   const [dslModalOpen, setDslModalOpen] = useState(false);
   const [generatedDsl, setGeneratedDsl] = useState('');
   const [copied, setCopied] = useState(false);
+  const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    if (!lastSavedAt) {
+      setSaved(false);
+      return;
+    }
+    setSaved(true);
+    const timer = setTimeout(() => setSaved(false), 2000);
+    return () => clearTimeout(timer);
+  }, [lastSavedAt]);
 
   // Helper to generate Zigflow DSL in JS matching python serialisation
   const generateDslString = () => {
@@ -76,6 +91,12 @@ export const Header: React.FC<HeaderProps> = ({
         if (node.data.agentId) {
           lines.push(`    agent_id: ${node.data.agentId}`);
         }
+        if (node.data.retryCount) {
+          lines.push(`    retry_count: ${node.data.retryCount}`);
+        }
+        if (node.data.timeoutMs) {
+          lines.push(`    timeout_ms: ${node.data.timeoutMs}`);
+        }
         appendTransitions(lines, outEdges);
       } else if (node.type === 'condition') {
         lines.push(`    expression: "${node.data.conditionExpr || '/* TODO: set conditionExpr */'}"`);
@@ -92,6 +113,12 @@ export const Header: React.FC<HeaderProps> = ({
         }
         if (node.data.method) {
           lines.push(`    method: ${node.data.method}`);
+        }
+        if (node.data.retryCount) {
+          lines.push(`    retry_count: ${node.data.retryCount}`);
+        }
+        if (node.data.timeoutMs) {
+          lines.push(`    timeout_ms: ${node.data.timeoutMs}`);
         }
         appendTransitions(lines, outEdges);
       } else if (node.type === 'output') {
@@ -117,6 +144,12 @@ export const Header: React.FC<HeaderProps> = ({
       lines.push(`      - target: ${t.target}`);
       if (t.data?.condition) {
         lines.push(`        condition: "${t.data.condition}"`);
+      }
+      if (t.data?.pathType) {
+        lines.push(`        path_type: ${t.data.pathType}`);
+      }
+      if (t.data?.edgeKind && t.data.edgeKind !== 'default') {
+        lines.push(`        edge_kind: ${t.data.edgeKind}`);
       }
     });
   };
@@ -167,6 +200,11 @@ export const Header: React.FC<HeaderProps> = ({
           
           <button className="btn" onClick={onReset}>
             <RotateCcw size={14} /> Reset
+          </button>
+
+          <button className="btn btn-outline" onClick={onSave}>
+            {saved ? <Check size={14} style={{ color: '#10b981' }} /> : <Save size={14} />}
+            {saved ? 'Saved!' : 'Save'}
           </button>
 
           <button className="btn btn-outline" onClick={openDslModal}>
